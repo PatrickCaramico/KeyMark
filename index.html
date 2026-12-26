@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Cofre de links e notas que funciona só no seu navegador.">
+    <title>KeyMark</title>
+    <link rel="stylesheet" href="assets/CSS/style.css">
+</head>
+<body>
+
+    <main class="container">
+        <div class="top-bar">
+            <button id="theme-toggle-btn" type="button" class="theme-toggle-btn">
+                Mudar para Modo Claro ☀️
+            </button>
+            <button id="open-trash-btn" type="button" class="trash-btn">🗑️ Lixeira</button>
+        </div>
+        <h1>KeyMark - Seu Cofre de Links</h1>
+
+        <section id="capture-area" aria-label="Adicionar item">
+            <label for="link-input">Link ou nota</label>
+            <textarea id="link-input" placeholder="Cole o link ou digite sua ideia..."></textarea>
+
+            <label for="alias-input">Título curto do link (opcional)</label>
+            <input type="text" id="alias-input">
+
+            <label for="time-estimate-input">Tempo estimado (opcional)</label>
+            <input type="text" id="time-estimate-input" placeholder="Ex: 5 min, 1 hora, 30m">
+
+            <div class="priority-input-group">
+                <button id="priority-btn" type="button" class="priority-low">
+                    Prioridade: Baixa (Padrão)
+                </button>
+            </div>
+
+            <div class="category-buttons">
+                <button type="button" class="save-btn" data-category="read">📚 Ler Depois</button>
+                <button type="button" class="save-btn" data-category="watch">📺 Assistir Depois</button>
+                <button type="button" class="save-btn" data-category="try">⚙️ Testar/Implementar</button>
+            </div>
+        </section>
+
+        <hr>
+
+        <section id="filter-area">
+            <label for="search-input" class="visually-hidden">Buscar na fila</label>
+            <input type="search" id="search-input" placeholder="Buscar links por palavra-chave ou URL...">
+
+            <div class="filter-buttons" role="group" aria-labelledby="filter-title">
+                <h3 id="filter-title">Filtrar por Status:</h3>
+                <button id="filter-all" type="button" aria-pressed="true" data-filter="all" class="filter-btn active">Todos</button>
+                <button id="filter-pending" type="button" aria-pressed="false" data-filter="pending" class="filter-btn">Pendentes</button>
+                <button id="filter-done" type="button" aria-pressed="false" data-filter="done" class="filter-btn">Concluídos</button>
+            </div>
+
+            <div class="data-controls">
+                <button id="export-btn" type="button" class="data-btn export-btn">📥 Exportar Links</button>
+                <input type="file" id="import-file" accept=".json" aria-label="Arquivo de backup" hidden>
+                <button id="import-btn" type="button" class="data-btn import-btn">📤 Importar Links</button>
+            </div>
+        </section>
+
+
+        <h2 id="vault-title" tabindex="-1">Sua Fila de Conteúdo</h2>
+        <section id="vault-display">
+
+            <div class="list-column">
+                <h3>📚 Ler Depois</h3>
+                <ul id="read-list" class="link-list"></ul>
+            </div>
+
+            <div class="list-column">
+                <h3>📺 Assistir Depois</h3>
+                <ul id="watch-list" class="link-list"></ul>
+            </div>
+
+            <div class="list-column">
+                <h3>⚙️ Testar/Implementar</h3>
+                <ul id="try-list" class="link-list"></ul>
+            </div>
+        </section>
+
+    </main>
+
+    <p id="status-message" class="status-message" role="status"></p>
+
+    <dialog id="trash-modal" class="modal" aria-labelledby="trash-title">
+        <div class="modal-content">
+            <button id="close-trash-btn" type="button" class="close-btn" aria-label="Fechar" data-close>&times;</button>
+            <h3 id="trash-title">🗑️ Itens Excluídos Recentemente</h3>
+            <p class="modal-info">A lixeira guarda os últimos 10 itens excluídos e mostra os 5 mais recentes.</p>
+            <ul id="trash-list" class="link-list modal-list"></ul>
+        </div>
+    </dialog>
+
+    <dialog id="confirm-modal" class="modal" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+        <div class="modal-content">
+            <h3 id="confirm-title"></h3>
+            <p id="confirm-text"></p>
+            <div class="confirm-actions">
+                <button type="button" class="btn-cancel" data-close>Cancelar</button>
+                <button id="confirm-action-btn" type="button" class="btn-delete"></button>
+            </div>
+        </div>
+    </dialog>
+
+    <dialog id="edit-title-modal" class="modal" aria-labelledby="edit-title-heading">
+        <form id="edit-title-form" class="modal-content">
+            <button type="button" class="close-btn" aria-label="Fechar" data-close>&times;</button>
+            <h3 id="edit-title-heading">✏️ Editar Título do Link</h3>
+            <p><label for="new-alias-input">Nome exibido na lista para este link:</label></p>
+            <input type="text" id="new-alias-input" aria-describedby="edit-error" autofocus>
+            <p id="edit-error" class="field-error" role="alert"></p>
+            <div class="confirm-actions">
+                <button type="button" class="btn-cancel" data-close>Cancelar</button>
+                <button type="submit" class="btn-done">Salvar Novo Título</button>
+            </div>
+        </form>
+    </dialog>
+
+    <script src="assets/JS/core.js"></script>
+    <script src="assets/JS/script.js"></script>
+</body>
+</html>

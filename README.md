@@ -2,7 +2,7 @@
 
 <div align="center">
   <a href="https://keymark.netlify.app/" target="_blank">
-    <img src="https://img.shields.io/badge/Acesse_o_Projeto_Online-000?style=for-the-badge&logo=vercel&logoColor=white" alt="Deploy Link">
+    <img src="https://img.shields.io/badge/Acesse_o_Projeto_Online-000?style=for-the-badge&logo=netlify&logoColor=white" alt="Deploy Link">
   </a>
 </div>
 
@@ -13,8 +13,9 @@
   <a href="#demo">Demonstração</a> •
   <a href="#funcionalidades">Funcionalidades</a> •
   <a href="#tech">Tecnologias</a> •
-  <a href="#roadmap">Roadmap</a> •
+  <a href="#uso">Como Usar</a> •
   <a href="#instalacao">Instalação</a> •
+  <a href="#status">Status</a>
 </p>
 
 ---
@@ -50,7 +51,7 @@ O objetivo é evitar a desorganização de abas abertas e centralizar seu fluxo 
 
 ### 🎥 Em Ação
 
-![Gif do Projeto](assets/images/Animacao_KeyMark.gif)
+![Gif do Projeto](assets/images/Animacao_KeyMark.webp)
 
 ---
 
@@ -65,8 +66,8 @@ O objetivo é evitar a desorganização de abas abertas e centralizar seu fluxo 
 | **Timer Integrado** | Rastreie o tempo real gasto em cada tarefa. Apenas um cronômetro pode rodar por vez para garantir foco total. |
 | **Busca e Filtros** | Pesquise rapidamente por palavra-chave ou URL. Filtre a exibição por status (**Pendente** ou **Concluído**). |
 | **Modo Claro/Escuro** | A alternância de tema é salva no navegador para seu conforto visual. |
-| **Lixeira Inteligente** | Itens excluídos são armazenados temporariamente (limite de 10 itens) para restauração ou remoção permanente. |
-| **Persistência e Backup** | Dados salvos automaticamente no Local Storage, com suporte para **Exportar** e **Importar** (formato JSON). |
+| **Lixeira Inteligente** | Itens excluídos são armazenados temporariamente (os 10 mais recentes, com 5 visíveis) para restauração ou remoção permanente. |
+| **Persistência e Backup** | Dados salvos automaticamente no Local Storage, com suporte para **Exportar** e **Importar** (formato JSON). A importação valida o arquivo e pede confirmação antes de substituir seus dados. |
 
 ---
 
@@ -84,32 +85,25 @@ O KeyMark foi construído usando tecnologias web fundamentais, garantindo leveza
 
 ## 📂 Estrutura do Projeto
 
-```bash
-keymark-link-vault/
-│
-├── index.html          # Estrutura semântica principal
-├── css/
-│   └── style.css       # Estilização, Grid Layout e Temas
-├── js/
-│   └── script.js       # Lógica, Persistência e Manipulação do DOM
-└── README.md           # Documentação
+```text
+KeyMark/
+├── index.html              # Estrutura da página
+├── assets/
+│   ├── CSS/style.css       # Layout e temas
+│   ├── JS/core.js          # Regras: validação, URLs, tempo e backup
+│   ├── JS/script.js        # Tela, armazenamento e timer
+│   └── images/             # Imagens deste README
+├── tests/core.test.js      # Testes das regras
+├── LICENSE
+└── README.md
 ```
 
-<a id="roadmap"></a>
-## 🗺️ Roadmap (Próximos Passos)
-
-- [ ] Adicionar sistema de etiquetas (Tags) personalizáveis.
-- [ ] Integração com API para buscar títulos de páginas automaticamente.
-- [ ] Sincronização em nuvem (Firebase ou Supabase).
-- [ ] Transformar em extensão de navegador (Chrome/Edge).
-- [ ] Versão PWA (Progressive Web App) para instalação mobile.
-
-<a id="funcionalidades"></a>
+<a id="uso"></a>
 ## 💡 Como Usar
 
-1. No campo principal ("Paste the link..."), insira a URL ou texto da nota.
+1. No campo principal ("Link ou nota"), insira a URL ou texto da nota.
 
-2. (Opcional) Preencha o Alias (título) e Estimativa de Tempo.
+2. (Opcional) Preencha o título curto (só para links) e Estimativa de Tempo.
 
 3. Clique no botão de Prioridade para alternar o nível de importância.
 
@@ -117,24 +111,49 @@ keymark-link-vault/
 
 5. Focando com o Timer
 
-Se o item tiver estimativa ou tempo registrado, o botão ⚙️ Timer aparecerá.  
+Se o item tiver estimativa ou tempo registrado, o botão ⚙️ Controles Timer aparecerá.  
 
-Clique em ▶️ Start para iniciar. Outros timers serão pausados automaticamente.
+Clique em ▶️ Iniciar para iniciar. Outros timers serão pausados automaticamente.
  
 6. Gerenciamento e Backup
 
-**Editar:** Clique no título (links) ou no texto (notas) para editar.
+**Editar:** Use o botão ✏️ Título nos links ou clique no texto das notas.
 
-**Exportar/Importar:** Use os botões no rodapé da página para baixar um backup .json dos seus dados ou restaurá-los em outro dispositivo.
+**Exportar/Importar:** Use os botões abaixo da busca para baixar um backup .json dos seus dados ou restaurá-los em outro dispositivo.
 
 <a id="instalacao"></a>
 ## 💻 Instalação e Execução Local
 
 Se você deseja rodar este projeto localmente, siga os passos abaixo:
 ```bash
-git clone [https://github.com/PatrickCaramico/KeyMark.git](https://github.com/PatrickCaramico/KeyMark.git)
+git clone https://github.com/PatrickCaramico/KeyMark.git
 cd KeyMark
 ```
+
+Abra o arquivo `index.html` no navegador. Não há nada para instalar.
+
+### Testes
+
+Com Node 20 ou superior:
+
+```bash
+node --test
+```
+
+Conferência manual, antes de publicar:
+
+1. Adicione um link, um endereço `www.` e uma nota. A nota não pode virar link.
+2. Edite o título, conclua, filtre, busque, exclua e restaure um item.
+3. Inicie o timer, recarregue a página e confira se o tempo continua de onde parou.
+4. Exporte, importe o mesmo arquivo e confira a confirmação. Cancelar não pode mudar nada.
+5. Repita o passo 2 só com o teclado. `Esc` fecha as janelas.
+
+<a id="status"></a>
+## 📌 Status
+
+Projeto concluído, em manutenção: recebe correções, sem novas funcionalidades previstas.
+
+Os dados ficam só no seu navegador. Exporte um backup antes de limpar os dados do site.
 
 ## 📄 Licença
 
@@ -143,6 +162,6 @@ Este projeto está licenciado sob a [Licença MIT](LICENSE).
 ---
 <div align="center">
   <br>
-  <p><b>Desenvolvido com por <a href="https://github.com/PatrickCaramico">Patrick Caramico</a></b></p>
+  <p><b>Desenvolvido por <a href="https://github.com/PatrickCaramico">Patrick Caramico</a></b></p>
 </div>
 

@@ -1,9 +1,6 @@
-
-@import url('https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;700&display=swap');
-
 /* ----- 1. Global / Body ----- */
 body {
-    font-family: 'Roboto', sans-serif;
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
     background-color: #121212; 
     color: #e5e5f7; 
     margin: 0;
@@ -17,7 +14,10 @@ body {
 
 /* ----- 2. Container / Header (Estilos base) ----- */
 .container {
-    max-width: 1200px;
+    width: 100%;
+    max-width: 1080px;
+    box-sizing: border-box;
+    margin: 20px;
     background-color: #1E1E1E; 
     padding: 30px;
     border-radius: 12px;
@@ -43,10 +43,54 @@ hr {
     margin: 20px 0;
 }
 
-.trash-btn {
+.top-bar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.visually-hidden {
     position: absolute;
-    top: 20px;
-    right: 20px; 
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+:focus-visible {
+    outline: 3px solid #FFB74D;
+    outline-offset: 2px;
+}
+
+body.light-mode :focus-visible {
+    outline-color: #6200EE;
+}
+
+.status-message {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 200;
+    box-sizing: border-box;
+    width: max-content;
+    max-width: 90vw;
+    margin: 0;
+    padding: 12px 20px;
+    border-radius: 8px;
+    background-color: #e5e5f7;
+    color: #121212;
+    box-shadow: 0 5px 15px rgba(0, 0, 0, 0.6);
+}
+
+.status-message:empty {
+    padding: 0;
+    box-shadow: none;
+}
+
+.trash-btn {
     background-color: #3d4a66;
     color: #e5e5f7;
     border: none;
@@ -70,6 +114,14 @@ hr {
     border-radius: 8px;
 }
 
+#capture-area label {
+    display: block;
+    width: 95%;
+    margin: 0 auto 5px;
+    text-align: left;
+    font-size: 0.9rem;
+}
+
 /* Estilo dos Inputs - Modo Escuro Padrão */
 #link-input, #alias-input, #time-estimate-input { 
     width: 95%;
@@ -79,7 +131,9 @@ hr {
     background-color: #121212; 
     color: #e5e5f7;
     font-size: 1rem;
+    font-family: inherit;
     margin-bottom: 15px;
+    box-sizing: border-box;
 }
 
 #link-input {
@@ -90,7 +144,6 @@ hr {
 #alias-input, #time-estimate-input {
     min-height: auto; 
     height: 40px;
-    box-sizing: border-box; 
 }
 
 /* CONTROLE DE PRIORIDADE */
@@ -270,29 +323,12 @@ hr {
 }
 
 
-/* ----- 6. Estilização dos Itens da Lista e Timer UX / DRAG-AND-DROP ----- */
+/* ----- 6. Estilização dos Itens da Lista e Timer UX ----- */
 
 .link-list {
     list-style: none; 
     padding: 0;
 }
-
-/* Estilos para Drag and Drop */
-.link-list li[draggable="true"] {
-    cursor: grab; /* Indica que o item é arrastável */
-}
-
-.link-list li[draggable="true"]:active {
-    cursor: grabbing;
-}
-
-.link-list li.dragging {
-    opacity: 0.5;
-    border: 2px dashed #03DAC5; 
-    background-color: #2a2a44;
-}
-/* Fim dos Estilos Drag-and-Drop */
-
 
 .link-list li {
     background-color: #1a1a2e;
@@ -333,7 +369,8 @@ hr {
 }
 
 .link-content {
-    word-wrap: break-word; 
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
     margin-bottom: 10px;
     font-size: 0.95rem;
     color: #03DAC5; 
@@ -382,6 +419,12 @@ hr {
 
 
 /* Estilo dos botões de ação */
+.link-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
 .link-actions button {
     background-color: #3d4a66;
     color: #e5e5f7;
@@ -389,7 +432,6 @@ hr {
     padding: 5px 10px;
     border-radius: 4px;
     cursor: pointer;
-    margin-right: 8px;
     font-size: 0.8rem;
 }
 
@@ -437,32 +479,37 @@ hr {
 /* ----- Estilos dos Modais ----- */
 /* ======================================= */
 .modal {
-    display: none; 
-    position: fixed;
-    z-index: 100; 
-    left: 0;
-    top: 0;
-    width: 100%;
-    height: 100%;
-    overflow: auto;
-    background-color: rgba(0,0,0,0.8);
+    width: 90%;
+    max-width: 600px;
+    padding: 0;
+    border: none;
+    border-radius: 12px;
+    background: none;
+    color: inherit;
+}
+
+.modal::backdrop {
+    background-color: rgba(0, 0, 0, 0.8);
+}
+
+#confirm-modal,
+#edit-title-modal {
+    max-width: 450px;
 }
 
 .modal-content {
     background-color: #1E1E1E;
-    margin: 10% auto; 
     padding: 20px;
     border: 1px solid #3d4a66;
     border-radius: 12px;
-    width: 90%;
-    max-width: 600px;
-    position: relative;
-    box-shadow: 0 5px 15px rgba(0,0,0,0.6);
 }
 
 .close-btn {
     color: #aaa;
     float: right;
+    padding: 0 8px;
+    border: none;
+    background: none;
     font-size: 28px;
     font-weight: bold;
     cursor: pointer;
@@ -480,13 +527,6 @@ hr {
     border-bottom: 2px solid #3d4a66;
     padding-bottom: 10px;
     margin-bottom: 20px;
-}
-
-#confirm-modal .modal-content,
-#edit-title-modal .modal-content {
-    margin: 20% auto; 
-    padding-bottom: 30px;
-    max-width: 450px;
 }
 
 #confirm-modal h3,
@@ -515,6 +555,17 @@ hr {
     display: block;
 }
 
+#edit-title-modal .field-error {
+    min-height: 1.2em;
+    margin: 0 0 10px;
+    font-size: 0.95rem;
+    color: #FFB74D;
+}
+
+body.light-mode #edit-title-modal .field-error {
+    color: #B00020;
+}
+
 .confirm-actions {
     display: flex;
     justify-content: center;
@@ -530,6 +581,16 @@ hr {
     transition: opacity 0.2s;
 }
 
+.confirm-actions .btn-delete {
+    background-color: #CF6679;
+    color: #121212;
+}
+
+.confirm-actions .btn-done {
+    background-color: #BB86FC;
+    color: #121212;
+}
+
 .btn-cancel {
     background-color: #3d4a66; 
     color: #e5e5f7;
@@ -542,12 +603,6 @@ hr {
 /* ======================================= */
 /* ----- 8. Estilos para o Botão de Alternância de Tema ----- */
 /* ======================================= */
-.theme-switch-wrapper {
-    position: absolute;
-    top: 20px;
-    left: 20px; 
-}
-
 .theme-toggle-btn {
     background-color: #3d4a66;
     color: #e5e5f7;
@@ -607,13 +662,12 @@ body.light-mode #capture-area {
     border: 1px dashed #AAAAAA; 
 }
 
-/* CORREÇÃO DOS INPUTS DE ALIAS E TEMPO (Sobrescreve estilos inline) */
 body.light-mode #link-input, 
 body.light-mode #alias-input, 
 body.light-mode #time-estimate-input { 
-    border: 1px solid #CCCCCC !important; 
-    background-color: #EFEFEF !important; 
-    color: #333333 !important; 
+    border: 1px solid #CCCCCC; 
+    background-color: #EFEFEF; 
+    color: #333333; 
 }
 
 /* Prioridade ALTA */
@@ -789,29 +843,10 @@ body.light-mode #edit-title-modal #new-alias-input {
 }
 
 body.light-mode .btn-cancel {
-    background-color: #AAAAAA; 
-    color: #FFFFFF;
+    background-color: #DDDDDD;
+    color: #333333;
 }
 
 body.light-mode .btn-cancel:hover {
-    background-color: #999999;
-}
-
-/* ======================================= */
-/* ----- 10. Estilo de Escalonamento (Zoom 90%) ----- */
-/* ======================================= */
-
-.container-scaled {
-    transform: scale(0.9); 
-    transform-origin: top center; 
-    width: 100%; 
-    max-width: 1200px; 
-    padding: 30px;
-    position: relative; 
-    box-sizing: border-box; 
-    margin-top: 20px; 
-}
-
-body.light-mode .container-scaled {
-    padding: 30px; 
+    background-color: #CCCCCC;
 }
