@@ -1,811 +1,572 @@
-// Chave para o Local Storage
+const {
+    BACKUP_VERSION, MAX_BACKUP_BYTES, PRIORITIES,
+    normalizeUrl, formatTime, elapsedSeconds, shortTitle, sanitizeItem, sanitizeLists, parseBackup,
+} = window.KeyMarkCore;
+
 const LS_LINKS_KEY = 'cofreDeLinks';
 const LS_TRASH_KEY = 'cofreDeLinksTrash';
-// NOVA CHAVE PARA O TEMA
 const LS_THEME_KEY = 'cofreDeLinksTheme';
 
-// Mapeamento de prioridades para ciclo e ordenação
-const PRIORITIES = ['low', 'medium', 'high']; 
+const TRASH_LIMIT = 10;
+const TRASH_VISIBLE = 5;
+const TIMER_SAVE_MS = 5000;
 
-let links = [];
-let trashBin = [];
-let linkToDeleteId = null; 
-let linkToEditId = null; 
-let currentPriority = 'low'; 
-let currentFilter = { status: 'all', term: '' };
-// VARIÁVEL GLOBAL PARA O TEMA
-let currentTheme = 'dark'; // 'dark' (padrão) ou 'light'
-
-// Variável global para o intervalo do timer
-let timerInterval = null;
-
-// Utilitário para verificar se a string é uma URL válida
-function isURL(str) {
-    return /(https?:\/\/[^\s]+|www\.[^\s]+)/gi.test(str);
-}
-
-// Função para formatar segundos em MM:SS
-function formatTime(totalSeconds) {
-    const minutes = Math.floor(totalSeconds / 60);
-    const seconds = Math.floor(totalSeconds % 60);
-    
-    const formattedMinutes = String(minutes).padStart(2, '0');
-    const formattedSeconds = String(seconds).padStart(2, '0');
-    
-    return `${formattedMinutes}:${formattedSeconds}`;
-}
-
-// =======================================
-// NOVAS FUNÇÕES DE TEMA
-// =======================================
-
-function loadTheme() {
-    const savedTheme = localStorage.getItem(LS_THEME_KEY);
-    // Se não houver tema salvo, usa o padrão ('dark')
-    currentTheme = savedTheme || 'dark'; 
-    applyTheme(currentTheme);
-}
-
-function saveTheme(theme) {
-    localStorage.setItem(LS_THEME_KEY, theme);
-    currentTheme = theme;
-}
-
-function applyTheme(theme) {
-    const body = document.body;
-    const themeToggleBtn = document.getElementById('theme-toggle-btn');
-    
-    if (theme === 'light') {
-        body.classList.add('light-mode');
-        if (themeToggleBtn) {
-            themeToggleBtn.textContent = 'Mudar para Modo Escuro 🌙';
-        }
-    } else {
-        body.classList.remove('light-mode');
-        if (themeToggleBtn) {
-            themeToggleBtn.textContent = 'Mudar para Modo Claro ☀️';
-        }
-    }
-}
-
-function toggleTheme() {
-    const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
-    saveTheme(newTheme);
-    applyTheme(newTheme);
-}
-
-// =======================================
-// FIM DAS NOVAS FUNÇÕES DE TEMA
-// =======================================
-
+const PRIORITY_LABELS = {
+    low: 'Prioridade: Baixa (Padrão)',
+    medium: 'Prioridade: Média (Azul) 📌',
+    high: 'Prioridade: ALTA (Vermelho) ⭐',
+};
 
 document.addEventListener('DOMContentLoaded', () => {
 
-    // ----- 1. PEGAR ELEMENTOS DO HTML (DOM) -----
-    
-    const linkInput = document.getElementById('link-input');
-    const aliasInput = document.getElementById('alias-input'); 
-    const timeEstimateInput = document.getElementById('time-estimate-input'); 
-    const priorityBtn = document.getElementById('priority-btn');
-    const saveButtons = document.querySelectorAll('.save-btn');
-    const vaultDisplay = document.getElementById('vault-display'); 
-    
-    const searchInput = document.getElementById('search-input'); 
+    // ----- 1. ELEMENTOS E ESTADO -----
+
+    const byId = (id) => document.getElementById(id);
+
+    const linkInput = byId('link-input');
+    const aliasInput = byId('alias-input');
+    const timeEstimateInput = byId('time-estimate-input');
+    const priorityBtn = byId('priority-btn');
+    const vaultDisplay = byId('vault-display');
+    const vaultTitle = byId('vault-title');
+    const importFile = byId('import-file');
+    const themeToggleBtn = byId('theme-toggle-btn');
+    const statusMessage = byId('status-message');
+    const trashList = byId('trash-list');
+    const trashModal = byId('trash-modal');
+    const confirmModal = byId('confirm-modal');
+    const editTitleModal = byId('edit-title-modal');
+    const newAliasInput = byId('new-alias-input');
+    const editError = byId('edit-error');
     const filterButtons = document.querySelectorAll('.filter-btn');
-    
-    // Controles de Export/Import
-    const exportBtn = document.getElementById('export-btn');
-    const importBtn = document.getElementById('import-btn');
-    const importFile = document.getElementById('import-file');
-    
-    const trashDisplay = document.getElementById('trash-list'); 
-    const trashModal = document.getElementById('trash-modal'); 
-    const openTrashBtn = document.getElementById('open-trash-btn'); 
-    const closeModalBtn = document.getElementById('close-modal-btn'); 
-    const confirmModal = document.getElementById('confirm-modal');
-    const confirmDeleteBtn = document.getElementById('confirm-delete-btn');
-    const cancelDeleteBtn = document.getElementById('cancel-delete-btn');
-    const closeConfirmModalBtn = document.getElementById('close-confirm-btn'); 
-    
-    const editTitleModal = document.getElementById('edit-title-modal');
-    const newAliasInput = document.getElementById('new-alias-input');
-    const cancelEditBtn = document.getElementById('cancel-edit-btn');
-    const saveNewAliasBtn = document.getElementById('save-new-alias-btn');
-    const closeEditTitleBtn = document.getElementById('close-edit-title-btn');
-    
-    const readList = document.getElementById('read-list');
-    const watchList = document.getElementById('watch-list');
-    const tryList = document.getElementById('try-list');
+    const lists = { read: byId('read-list'), watch: byId('watch-list'), try: byId('try-list') };
 
-    // NOVO ELEMENTO DO TEMA
-    const themeToggleBtn = document.getElementById('theme-toggle-btn');
+    let links = [];
+    let trashBin = [];
+    let currentPriority = 'low';
+    let currentFilter = { status: 'all', term: '' };
+    let linkToEditId = null;
+    let onConfirm = null;
+    let statusTimeout = null;
+
+    // Momento em que o trecho atual do timer começou. Fica só em memória:
+    // o tempo com a página fechada não conta.
+    let runningSince = null;
+    let timerInterval = null;
+    let lastTimerSave = 0;
 
 
-    // ----- 2. PERSISTÊNCIA (Local Storage) -----
+    // ----- 2. PERSISTÊNCIA -----
 
-    function sanitizeLink(link) {
-        link.id = parseInt(link.id); 
-        link.priority = link.priority || 'low';
-        link.currentTimer = link.currentTimer || 0;
-        link.timerRunning = link.timerRunning || false;
-        link.timerControlsVisible = link.timerControlsVisible || false;
-        // Garante que todas as propriedades essenciais existam ao carregar links
-        link.category = link.category || 'read'; 
-        link.content = link.content || '';
-        link.completed = link.completed || false;
-        link.isUrl = link.isUrl !== undefined ? link.isUrl : isURL(link.content || '');
-        link.title = link.title || link.content;
-        link.estimatedTime = link.estimatedTime || '';
+    function readList(key) {
+        const saved = localStorage.getItem(key);
+        if (!saved) return [];
+        try {
+            const parsed = JSON.parse(saved);
+            if (Array.isArray(parsed)) return parsed;
+        } catch { /* tratado abaixo */ }
 
-        return link;
+        // Guarda o original antes que o próximo salvamento o substitua.
+        localStorage.setItem(`${key}_corrompido`, saved);
+        showStatus('Parte dos dados salvos estava corrompida e não pôde ser lida.');
+        return [];
     }
 
-    function loadLinks() {
-        const savedLinks = localStorage.getItem(LS_LINKS_KEY);
-        if (savedLinks) { 
-            try {
-                let parsedLinks = JSON.parse(savedLinks);
-                links = parsedLinks.map(sanitizeLink); 
-            } catch (e) {
-                console.error("Erro ao carregar links salvos, resetando lista.", e);
-                links = []; // Resetar se houver erro de parsing
-            }
+    function write(key, value) {
+        try {
+            localStorage.setItem(key, value);
+            return true;
+        } catch (error) {
+            console.error('Erro ao salvar no navegador:', error);
+            showStatus('Não foi possível salvar: o armazenamento do navegador está cheio ou bloqueado.');
+            return false;
         }
-        const savedTrash = localStorage.getItem(LS_TRASH_KEY);
-        if (savedTrash) { 
-            try {
-                let parsedTrash = JSON.parse(savedTrash);
-                trashBin = parsedTrash.map(sanitizeLink); 
-            } catch (e) {
-                console.error("Erro ao carregar lixeira, resetando lixeira.", e);
-                trashBin = []; // Resetar se houver erro de parsing
-            }
-        }
-
-        startGlobalTimer();
     }
 
-    function saveLinks() { localStorage.setItem(LS_LINKS_KEY, JSON.stringify(links)); }
-    function saveTrash() { localStorage.setItem(LS_TRASH_KEY, JSON.stringify(trashBin)); }
-
-
-    // ----- 3. EXPORTAR/IMPORTAR DADOS -----
-
-    function exportLinks() {
-        const data = {
-            links: links,
-            trash: trashBin,
-            exportedAt: new Date().toISOString()
-        };
-        const dataStr = JSON.stringify(data, null, 2);
-        const blob = new Blob([dataStr], { type: "application/json" });
-        const url = URL.createObjectURL(blob);
-        
-        const a = document.createElement('a');
-        a.href = url;
-        const dateString = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-        a.download = `cofre_de_links_backup_${dateString}.json`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
+    function saveLinks() {
+        commitTimer();
+        return write(LS_LINKS_KEY, JSON.stringify(links));
     }
 
-    function importLinks(event) {
-        const file = event.target.files[0];
-        if (!file) return;
+    function saveTrash() {
+        return write(LS_TRASH_KEY, JSON.stringify(trashBin));
+    }
 
-        const reader = new FileReader();
-        reader.onload = (e) => {
-            try {
-                const importedData = JSON.parse(e.target.result);
-                
-                if (importedData.links && Array.isArray(importedData.links)) {
-                    links = importedData.links.map(sanitizeLink);
-                    if (importedData.trash && Array.isArray(importedData.trash)) {
-                        trashBin = importedData.trash.map(sanitizeLink);
-                    }
-                    saveLinks();
-                    saveTrash();
-                    renderLinks();
-                    alert(`Dados importados com sucesso! ${links.length} links carregados.`);
-                } else {
-                    alert("Erro: O arquivo não parece ser um backup válido do Cofre de Links.");
-                }
-            } catch (error) {
-                console.error("Erro ao importar dados:", error);
-                alert("Erro ao processar o arquivo. Verifique se é um JSON válido.");
-            }
-        };
-        reader.readAsText(file);
+    function showStatus(message) {
+        clearTimeout(statusTimeout);
+        statusMessage.textContent = message;
+        statusTimeout = setTimeout(() => { statusMessage.textContent = ''; }, 6000);
     }
 
 
-    // ----- 4. RENDERING E FILTRAGEM -----
+    // ----- 3. TEMA -----
 
-    function createListItem(link, actions = true) {
-        const li = document.createElement('li');
-        li.setAttribute('data-id', link.id); 
-        
-        if (link.priority === 'high') { li.classList.add('high-priority'); } 
-        else if (link.priority === 'medium') { li.classList.add('medium-priority'); } 
-
-        if (link.completed) { li.classList.add('completed'); }
-        if (link.timerRunning) { li.classList.add('timer-running'); } 
-
-        let contentHTML = '';
-        let timeInfoHTML = ''; 
-        let timerControlsInActionsHTML = ''; 
-
-        // CONTEÚDO (Nome/Título)
-        if (link.isUrl) {
-            contentHTML = `<div class="link-content is-url">
-                <a href="${link.content}" target="_blank" rel="noopener noreferrer">${link.title}</a> 
-            </div>`;
-        } else {
-            contentHTML = `<div class="link-content" contenteditable="true" data-type="note">${link.content}</div>`;
-        }
-
-
-        // BLÓCO DE TEMPO ESTÁTICO (Só aparece se estiver rodando OU controles visíveis)
-        if (link.timerRunning || link.timerControlsVisible) {
-            
-            const estimatedDisplay = link.estimatedTime 
-                ? `<span class="time-estimate">⏱️ Est: ${link.estimatedTime}</span>` 
-                : '';
-
-            const timerDisplay = `
-                <span class="timer-display" data-timer-id="${link.id}">
-                    ${formatTime(link.currentTimer || 0)}
-                </span>
-            `;
-
-            timeInfoHTML = `
-                <div class="time-info-group">
-                    ${estimatedDisplay}${timerDisplay}
-                </div>
-            `;
-            
-            // CONTROLES INTERATIVOS (Aparecem APENAS na seção de Ações)
-            if (link.timerRunning || link.timerControlsVisible) {
-                const isRunning = link.timerRunning;
-                
-                const timerButton = isRunning 
-                    ? `<button class="btn-timer" data-action="pause-timer">⏸️ Pausar</button>`
-                    : `<button class="btn-timer" data-action="start-timer">▶️ Iniciar</button>`;
-                
-                const closeControls = !isRunning 
-                    ? `<button class="btn-cancel" data-action="toggle-timer-controls">❌ Fechar</button>` 
-                    : '';
-
-                timerControlsInActionsHTML = `
-                    ${timerButton}
-                    <button class="btn-timer-reset" data-action="reset-timer">↩️ Resetar</button>
-                    ${closeControls}
-                `;
-            } 
-        }
-
-
-        let actionsHTML = '';
-        if (actions) {
-            const editTitleButton = link.isUrl ? `<button class="btn-edit-title" data-action="edit-title">✏️ Título</button>` : '';
-            
-            // Botão de Configuração do Timer (Visível se houver dados de tempo E se os controles NÃO estiverem abertos/rodando)
-            let configButtonHTML = '';
-            if ((link.estimatedTime || link.currentTimer > 0) && !link.timerRunning && !link.timerControlsVisible) {
-                configButtonHTML = `<button class="btn-config-timer" data-action="toggle-timer-controls">⚙️ Controles Timer</button>`;
-            }
-
-
-            actionsHTML = `
-                <div class="link-actions">
-                    ${timerControlsInActionsHTML}
-                    ${editTitleButton}
-                    <button class="btn-done" data-action="toggle">✅ Concluído</button>
-                    <button class="btn-delete" data-action="confirm-delete">🗑️ Excluir</button>
-                    ${configButtonHTML} 
-                </div>
-            `;
-        } else {
-             actionsHTML = `
-                <div class="link-actions">
-                    <button class="btn-restore" data-action="restore">↩️ Restaurar</button>
-                    <button class="btn-permanent-delete" data-action="permanent-delete">❌ Remover</button>
-                </div>
-            `;
-        }
-        
-        li.innerHTML = `${contentHTML}${timeInfoHTML}${actionsHTML}`; 
-        return li;
+    function applyTheme(theme) {
+        const isLight = theme === 'light';
+        document.body.classList.toggle('light-mode', isLight);
+        themeToggleBtn.textContent = isLight ? 'Mudar para Modo Escuro 🌙' : 'Mudar para Modo Claro ☀️';
     }
 
-    function filterAndSearchLinks() {
-        let filtered = links;
-        const term = currentFilter.term.toLowerCase();
-        const status = currentFilter.status;
-        const priorityValue = { 'high': 3, 'medium': 2, 'low': 1 };
+    function toggleTheme() {
+        const theme = document.body.classList.contains('light-mode') ? 'dark' : 'light';
+        applyTheme(theme);
+        write(LS_THEME_KEY, theme);
+    }
 
-        if (status !== 'all') {
-            filtered = filtered.filter(link => {
-                const isCompleted = link.completed;
-                return status === 'done' ? isCompleted : !isCompleted;
-            });
-        }
 
-        if (term) {
-            filtered = filtered.filter(link => 
-                link.content.toLowerCase().includes(term) || (link.title && link.title.toLowerCase().includes(term))
-            );
-        }
+    // ----- 4. MODAIS (<dialog> cuida de Esc, foco preso e devolução do foco) -----
 
-        filtered.sort((a, b) => {
-            const aPriority = a.priority || 'low'; 
-            const bPriority = b.priority || 'low'; 
-            
-            const pDiff = priorityValue[bPriority] - priorityValue[aPriority];
-            if (pDiff !== 0) return pDiff;
+    function askConfirm({ title, message, confirmLabel, action }) {
+        byId('confirm-title').textContent = title;
+        byId('confirm-text').textContent = message;
+        byId('confirm-action-btn').textContent = confirmLabel;
+        onConfirm = action;
+        confirmModal.showModal();
+    }
 
-            if (a.timerRunning && !b.timerRunning) return -1;
-            if (!a.timerRunning && b.timerRunning) return 1;
-
-            return 0;
+    document.querySelectorAll('dialog').forEach((dialog) => {
+        dialog.addEventListener('click', (event) => {
+            if (event.target === dialog || event.target.closest('[data-close]')) dialog.close();
         });
+    });
 
-        return filtered;
-    }
-
-
-    function renderLinks() {
-        if (!readList || !watchList || !tryList) return; 
-
-        readList.innerHTML = '';
-        watchList.innerHTML = '';
-        tryList.innerHTML = '';
-        
-        const linksToRender = filterAndSearchLinks();
-
-        const listMap = { read: readList, watch: watchList, try: tryList };
-
-        linksToRender.forEach(link => {
-            const li = createListItem(link, true);
-            
-            if (listMap[link.category]) {
-                listMap[link.category].appendChild(li);
-            }
-        });
-    }
-
-    function renderTrash() {
-        if (!trashDisplay) return;
-
-        trashDisplay.innerHTML = '';
-        if (trashBin.length === 0) {
-            trashDisplay.innerHTML = '<li class="empty-trash">A lixeira está vazia.</li>';
-            return;
-        }
-        const itemsToDisplay = trashBin.slice(-5).reverse();
-        itemsToDisplay.forEach(link => {
-            const li = createListItem(link, false); 
-            trashDisplay.appendChild(li);
-        });
-    }
-
-
-    // ----- 5. AÇÕES PRINCIPAIS (CRUD & EDIÇÃO) e LIXEIRA -----
-
-    function updatePriorityButton() {
-        if (!priorityBtn) return; 
-
-        priorityBtn.classList.remove('priority-low', 'priority-medium', 'priority-high');
-        priorityBtn.classList.add(`priority-${currentPriority}`);
-        
-        let displayText = '';
-        if (currentPriority === 'high') {
-            displayText = 'Prioridade: ALTA (Vermelho) ⭐';
-        } else if (currentPriority === 'medium') {
-            displayText = 'Prioridade: Média (Azul) 📌';
-        } else {
-            displayText = 'Prioridade: Baixa (Padrão)';
-        }
-        priorityBtn.textContent = displayText;
-    }
-
-    function togglePriority() {
-        const currentIndex = PRIORITIES.indexOf(currentPriority);
-        const nextIndex = (currentIndex + 1) % PRIORITIES.length;
-        currentPriority = PRIORITIES[nextIndex];
-        updatePriorityButton();
-    }
-
-
-    function addLink(category) {
-        const content = linkInput.value.trim();
-        const alias = aliasInput.value.trim();
-        const estimatedTime = timeEstimateInput.value.trim(); 
-        
-        if (!content) {
-            alert("Por favor, cole um link ou digite uma nota.");
-            return;
-        }
-
-        const isLink = isURL(content);
-        let title;
-
-        if (isLink) {
-            if (alias.length > 0) {
-                title = alias; 
-            } else {
-                title = content.substring(0, 50) + (content.length > 50 ? '...' : '');
-            }
-        } else {
-            title = content.substring(0, 50) + (content.length > 50 ? '...' : '');
-        }
-        
-        const newLink = sanitizeLink({
-            id: Date.now(), 
-            content: content,
-            category: category,
-            completed: false,
-            priority: currentPriority, 
-            isUrl: isLink, 
-            title: title,
-            estimatedTime: estimatedTime,
-            currentTimer: 0, 
-            timerRunning: false, 
-            timerControlsVisible: false 
-        });
-
-        links.push(newLink);
-        
-        linkInput.value = ''; 
-        aliasInput.value = ''; 
-        timeEstimateInput.value = ''; 
-        currentPriority = 'low'; 
-        updatePriorityButton(); 
-        saveLinks();
-        renderLinks();
-    }
-    
-    function editContent(id, newContent) {
-        const linkIndex = links.findIndex(link => link.id === id); 
-        if (linkIndex !== -1) {
-            const link = links[linkIndex];
-            
-            if (!link.isUrl) {
-                link.content = newContent.trim();
-            }
-            saveLinks();
-        }
-    }
-    
-    function openEditModal(id) {
-        const linkIndex = links.findIndex(link => link.id === id); 
-        if (linkIndex !== -1) {
-            const link = links[linkIndex];
-            
-            linkToEditId = id; 
-            newAliasInput.value = link.title; 
-            
-            editTitleModal.style.display = 'block';
-            newAliasInput.focus();
-        }
-    }
-
-    function closeEditModal() {
-        linkToEditId = null;
-        if (editTitleModal) {
-             editTitleModal.style.display = 'none';
-        }
-    }
-
-    function saveNewTitle() {
-        if (!linkToEditId) return;
-
-        const newTitle = newAliasInput.value.trim();
-
-        if (newTitle.length === 0) {
-            alert("O título não pode ser vazio.");
-            return;
-        }
-
-        const linkIndex = links.findIndex(link => link.id === linkToEditId);
-        if (linkIndex !== -1) {
-            links[linkIndex].title = newTitle;
-            saveLinks();
-            renderLinks();
-        }
-
-        closeEditModal();
-    }
-    
-
-    function toggleDone(id) {
-        const linkIndex = links.findIndex(link => link.id === id); 
-        if (linkIndex !== -1) {
-            links[linkIndex].completed = !links[linkIndex].completed;
-            saveLinks();
-            renderLinks();
-        }
-    }
-    
-    function executeDelete() {
-        if (!linkToDeleteId) return; 
-
-        const id = linkToDeleteId; 
-        const linkIndex = links.findIndex(link => link.id === id); 
-        
-        if (linkIndex !== -1) {
-            const deletedItem = links.splice(linkIndex, 1)[0]; 
-            trashBin.push(deletedItem);
-
-            if (trashBin.length > 10) { trashBin.shift(); }
-            
-            saveLinks();
-            saveTrash();
-            renderLinks();
-        }
-        linkToDeleteId = null;
-        if (confirmModal) { confirmModal.style.display = 'none'; }
-    }
-
-    function openConfirmModal(id) {
-        if (confirmModal) {
-            linkToDeleteId = parseInt(id); 
-            confirmModal.style.display = 'block';
-        } else {
-             linkToDeleteId = parseInt(id);
-             executeDelete();
-        }
-    }
-    
-    function closeConfirmModal() {
-        linkToDeleteId = null; 
-        if (confirmModal) {
-            confirmModal.style.display = 'none';
-        }
-    }
-
-    function restoreLink(id) {
-        const trashIndex = trashBin.findIndex(link => link.id === id); 
-        if (trashIndex !== -1) {
-            const restoredItem = trashBin.splice(trashIndex, 1)[0];
-            restoredItem.completed = false; 
-            links.push(restoredItem);
-            saveLinks();
-            saveTrash();
-            renderLinks();
-            renderTrash();
-        }
-    }
-
-    function permanentDeleteLink(id) {
-        trashBin = trashBin.filter(link => link.id !== id);
-        saveTrash();
-        renderTrash();
-    }
-
-
-    // ----- 6. LÓGICA DO TIMER -----
-
-    function updateLinkTimes() {
-        let needsSave = false;
-        let runningCount = 0;
-        
-        links.forEach(link => {
-            if (link.timerRunning) {
-                link.currentTimer++;
-                needsSave = true;
-                runningCount++;
-                
-                const timerElement = document.querySelector(`[data-timer-id="${link.id}"]`);
-                if (timerElement) {
-                    timerElement.textContent = formatTime(link.currentTimer);
-                }
-            }
-        });
-
-        if (needsSave) {
-            saveLinks();
-        }
-
-        if (runningCount === 0 && timerInterval) {
-            clearInterval(timerInterval);
-            timerInterval = null;
-        }
-    }
-
-    function startGlobalTimer() {
-        if (!timerInterval) {
-            timerInterval = setInterval(updateLinkTimes, 1000);
-        }
-    }
-
-    function startLinkTimer(id) {
-        const link = links.find(l => l.id === id); 
-        if (link && !link.timerRunning) {
-            links.forEach(l => {
-                if (l.timerRunning && l.id !== id) {
-                    l.timerRunning = false;
-                }
-            });
-
-            link.timerRunning = true;
-            link.timerControlsVisible = true; 
-            saveLinks();
-            renderLinks(); 
-            startGlobalTimer(); 
-        }
-    }
-
-    function pauseLinkTimer(id) {
-        const link = links.find(l => l.id === id);
-        if (link) {
-            link.timerRunning = false;
-            saveLinks();
-            renderLinks(); 
-        }
-    }
-
-    function resetLinkTimer(id) {
-        const link = links.find(l => l.id === id);
-        if (link) {
-            link.timerRunning = false;
-            link.currentTimer = 0;
-            link.timerControlsVisible = false; 
-            saveLinks();
-            renderLinks();
-        }
-    }
-
-    function toggleTimerControls(id) {
-        const link = links.find(l => l.id === id);
-        if (link && !link.timerRunning) {
-            link.timerControlsVisible = !link.timerControlsVisible;
-            saveLinks();
-            renderLinks();
-        } else if (link && link.timerRunning) {
-             alert("O timer deve ser pausado antes de fechar o painel de controle.");
-        }
-    }
-
-
-    // ----- 7. EVENT LISTENERS -----
-    
-    if (saveButtons) {
-        saveButtons.forEach(button => {
-            button.addEventListener('click', (event) => {
-                const category = event.target.getAttribute('data-category');
-                addLink(category);
-            });
-        });
-    }
-
-    if (priorityBtn) { priorityBtn.addEventListener('click', togglePriority); }
-    
-    // NOVO LISTENER PARA O TEMA
-    if (themeToggleBtn) { themeToggleBtn.addEventListener('click', toggleTheme); }
-    
-    // Listeners de Export/Import
-    if (exportBtn) { exportBtn.addEventListener('click', exportLinks); }
-    if (importBtn) { importBtn.addEventListener('click', () => importFile.click()); }
-    if (importFile) { importFile.addEventListener('change', importLinks); }
-
-    if (searchInput) {
-        searchInput.addEventListener('input', (event) => {
-            currentFilter.term = event.target.value;
-            renderLinks(); 
-        });
-    }
-
-    if (filterButtons) {
-        filterButtons.forEach(button => {
-            button.addEventListener('click', (event) => {
-                const newStatus = event.target.getAttribute('data-filter');
-                currentFilter.status = newStatus;
-
-                filterButtons.forEach(btn => btn.classList.remove('active'));
-                event.target.classList.add('active');
-
-                renderLinks(); 
-            });
-        });
-    }
-
-    // Listener de Delegação para as Ações da Lista Principal
-    if (vaultDisplay) {
-        vaultDisplay.addEventListener('click', (event) => {
-            const target = event.target;
-            
-            const actionElement = target.closest('[data-action]'); 
-            if (!actionElement) return;
-
-            const action = actionElement.getAttribute('data-action');
-            const listItem = target.closest('li');
-            if (!listItem) return; 
-            
-            const id = parseInt(listItem.getAttribute('data-id')); 
-            if (isNaN(id)) return;
-
-
-            if (action === 'toggle') {
-                toggleDone(id); 
-            } else if (action === 'confirm-delete') {
-                openConfirmModal(id);
-            } else if (action === 'edit-title') { 
-                openEditModal(id); 
-            } else if (action === 'start-timer') { 
-                startLinkTimer(id); 
-            } else if (action === 'pause-timer') { 
-                pauseLinkTimer(id); 
-            } else if (action === 'reset-timer') { 
-                resetLinkTimer(id); 
-            } else if (action === 'toggle-timer-controls') { 
-                toggleTimerControls(id); 
-            }
-        });
-    }
-    
-    if (vaultDisplay) {
-        vaultDisplay.addEventListener('blur', (event) => {
-            const target = event.target;
-            if (target.classList.contains('link-content') && target.getAttribute('contenteditable') === 'true') {
-                const newContent = target.textContent;
-                const listItem = target.closest('li');
-                const id = parseInt(listItem.getAttribute('data-id')); 
-                editContent(id, newContent);
-            }
-        }, true);
-    }
-    
-    if (confirmDeleteBtn && cancelDeleteBtn) { confirmDeleteBtn.addEventListener('click', executeDelete); cancelDeleteBtn.addEventListener('click', closeConfirmModal); }
-    if (closeConfirmModalBtn) { closeConfirmModalBtn.addEventListener('click', closeConfirmModal); }
-
-    if (saveNewAliasBtn) { saveNewAliasBtn.addEventListener('click', saveNewTitle); }
-    if (cancelEditBtn) { cancelEditBtn.addEventListener('click', closeEditModal); }
-    if (closeEditTitleBtn) { closeEditTitleBtn.addEventListener('click', closeEditModal); }
-
-    if (newAliasInput) {
-        newAliasInput.addEventListener('keypress', (event) => {
-            if (event.key === 'Enter') { event.preventDefault(); saveNewTitle(); }
-        });
-    }
-
-    if (openTrashBtn && trashModal) {
-        openTrashBtn.addEventListener('click', () => { renderTrash(); trashModal.style.display = 'block'; });
-        closeModalBtn.addEventListener('click', () => { trashModal.style.display = 'none'; });
-    }
-
-    if (trashModal) {
-        trashModal.addEventListener('click', (event) => {
-            const target = event.target;
-            const action = target.closest('[data-action]'); 
-            if (!action) return;
-
-            const actionType = action.getAttribute('data-action');
-            const listItem = target.closest('li');
-            if (!listItem) return; 
-            const id = parseInt(listItem.getAttribute('data-id'));
-
-            if (actionType === 'restore') { restoreLink(id); } 
-            else if (actionType === 'permanent-delete') { permanentDeleteLink(id); }
-        });
-    }
-
-    window.addEventListener('click', (event) => {
-        if (trashModal && event.target === trashModal) { trashModal.style.display = 'none'; }
-        if (confirmModal && event.target === confirmModal) { closeConfirmModal(); }
-        if (editTitleModal && event.target === editTitleModal) { closeEditModal(); }
+    byId('confirm-action-btn').addEventListener('click', () => {
+        const action = onConfirm;
+        confirmModal.close();
+        action();
     });
 
 
-    // ----- 8. INICIALIZAÇÃO -----
-    loadTheme(); // Carrega o tema antes de renderizar qualquer coisa!
-    loadLinks();
-    
-    if (priorityBtn) {
-        updatePriorityButton(); 
+    // ----- 5. EXPORTAR / IMPORTAR -----
+
+    function exportLinks() {
+        commitTimer();
+        const exportedAt = new Date().toISOString();
+        const data = { version: BACKUP_VERSION, exportedAt, links, trash: trashBin };
+        const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `cofre_de_links_backup_${exportedAt.slice(0, 10).replace(/-/g, '')}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
     }
-    
-    renderLinks(); 
+
+    async function importLinks() {
+        const file = importFile.files[0];
+        importFile.value = ''; // permite escolher o mesmo arquivo de novo
+        if (!file) return;
+
+        let backup;
+        try {
+            if (file.size > MAX_BACKUP_BYTES) throw new Error('O arquivo passa do limite de 5 MB.');
+            backup = parseBackup(await file.text());
+        } catch (error) {
+            showStatus(`${error.message} Nada foi alterado.`);
+            return;
+        }
+
+        const trashText = backup.trash ? ` A lixeira (${trashBin.length}) também será substituída (${backup.trash.length}).` : '';
+        const skippedText = backup.skipped ? ` Itens inválidos ignorados: ${backup.skipped}.` : '';
+        askConfirm({
+            title: '⚠️ Substituir seus dados?',
+            message: `Itens atuais que serão apagados: ${links.length}. Itens no arquivo: ${backup.links.length}.`
+                + `${trashText}${skippedText} Para guardar os atuais, cancele e exporte antes.`,
+            confirmLabel: 'Substituir tudo',
+            action: () => replaceData(backup),
+        });
+    }
+
+    function replaceData(backup) {
+        commitTimer();
+        const previous = { links, trashBin };
+
+        // Sem lixeira no arquivo, a atual continua; os IDs são conferidos em conjunto.
+        [links, trashBin] = sanitizeLists(backup.links, backup.trash ?? trashBin);
+        stopTimer();
+
+        if (!saveLinks() || !saveTrash()) {
+            ({ links, trashBin } = previous);
+            saveLinks();
+            saveTrash();
+            resumeTimer();
+            return;
+        }
+        renderLinks();
+        showStatus(`Dados importados: ${links.length} item(ns).`);
+    }
+
+
+    // ----- 6. RENDERIZAÇÃO (só textContent: os dados nunca viram HTML) -----
+
+    function element(tag, className, textContent = '') {
+        const el = document.createElement(tag);
+        el.className = className;
+        el.textContent = textContent;
+        return el;
+    }
+
+    function actionButton(link, action, className, icon, label) {
+        const button = element('button', className, `${icon} ${label}`);
+        button.type = 'button';
+        button.dataset.action = action;
+        button.setAttribute('aria-label', `${label}: ${link.title}`);
+        return button;
+    }
+
+    function createContent(link, editable) {
+        const content = element('div', 'link-content');
+
+        if (link.isUrl) {
+            const a = element('a', '', link.title);
+            a.href = link.content;
+            a.target = '_blank';
+            a.rel = 'noopener noreferrer';
+            content.classList.add('is-url');
+            content.append(a);
+            return content;
+        }
+
+        content.textContent = link.content;
+        if (editable) {
+            try {
+                content.contentEditable = 'plaintext-only';
+            } catch {
+                content.contentEditable = 'true';
+            }
+            content.setAttribute('role', 'textbox');
+            content.setAttribute('aria-multiline', 'true');
+            content.setAttribute('aria-label', 'Editar nota');
+            content.addEventListener('blur', () => editNote(link, content));
+        }
+        return content;
+    }
+
+    function createListItem(link, inTrash) {
+        const li = document.createElement('li');
+        li.dataset.id = link.id;
+        if (link.priority !== 'low') li.classList.add(`${link.priority}-priority`);
+        li.classList.toggle('completed', link.completed);
+        li.append(createContent(link, !inTrash));
+
+        const actions = element('div', 'link-actions');
+
+        if (inTrash) {
+            actions.append(
+                actionButton(link, 'restore', 'btn-restore', '↩️', 'Restaurar'),
+                actionButton(link, 'permanent-delete', 'btn-permanent-delete', '❌', 'Remover'),
+            );
+            li.append(actions);
+            return li;
+        }
+
+        li.classList.toggle('timer-running', link.timerRunning);
+        const showTimer = link.timerRunning || link.timerControlsVisible;
+
+        if (showTimer) {
+            const info = element('div', 'time-info-group');
+            if (link.estimatedTime) info.append(element('span', 'time-estimate', `⏱️ Est: ${link.estimatedTime}`));
+            const time = element('span', 'timer-display', formatTime(currentSeconds(link)));
+            time.dataset.timerId = link.id;
+            info.append(time);
+            li.append(info);
+
+            actions.append(link.timerRunning
+                ? actionButton(link, 'pause-timer', 'btn-timer', '⏸️', 'Pausar')
+                : actionButton(link, 'start-timer', 'btn-timer', '▶️', 'Iniciar'));
+            actions.append(actionButton(link, 'reset-timer', 'btn-timer-reset', '↩️', 'Resetar'));
+            if (!link.timerRunning) {
+                actions.append(actionButton(link, 'toggle-timer-controls', 'btn-cancel', '❌', 'Fechar'));
+            }
+        }
+
+        if (link.isUrl) actions.append(actionButton(link, 'edit-title', 'btn-edit-title', '✏️', 'Título'));
+
+        const done = actionButton(link, 'toggle', 'btn-done', '✅', 'Concluído');
+        done.setAttribute('aria-pressed', String(link.completed));
+        actions.append(done, actionButton(link, 'confirm-delete', 'btn-delete', '🗑️', 'Excluir'));
+
+        if ((link.estimatedTime || link.currentTimer > 0) && !showTimer) {
+            actions.append(actionButton(link, 'toggle-timer-controls', 'btn-config-timer', '⚙️', 'Controles Timer'));
+        }
+
+        li.append(actions);
+        return li;
+    }
+
+    function getVisibleLinks() {
+        const term = currentFilter.term.toLowerCase();
+
+        return links
+            .filter((link) => currentFilter.status === 'all' || link.completed === (currentFilter.status === 'done'))
+            .filter((link) => link.content.toLowerCase().includes(term) || link.title.toLowerCase().includes(term))
+            .sort((a, b) => PRIORITIES.indexOf(b.priority) - PRIORITIES.indexOf(a.priority)
+                || Number(b.timerRunning) - Number(a.timerRunning));
+    }
+
+    function renderLinks() {
+        Object.values(lists).forEach((list) => list.replaceChildren());
+        getVisibleLinks().forEach((link) => lists[link.category].append(createListItem(link, false)));
+    }
+
+    function renderTrash() {
+        const items = trashBin.slice(-TRASH_VISIBLE).reverse().map((link) => createListItem(link, true));
+        trashList.replaceChildren(...(items.length ? items : [element('li', 'empty-trash', 'A lixeira está vazia.')]));
+    }
+
+    // A lista é redesenhada a cada ação; sem isto o foco do teclado se perderia.
+    function focusItem(id, ...actions) {
+        const li = vaultDisplay.querySelector(`li[data-id="${id}"]`);
+        const target = actions.map((action) => li?.querySelector(`[data-action="${action}"]`)).find(Boolean);
+        (target ?? vaultTitle).focus();
+    }
+
+
+    // ----- 7. AÇÕES -----
+
+    function updatePriorityButton() {
+        priorityBtn.className = `priority-${currentPriority}`;
+        priorityBtn.textContent = PRIORITY_LABELS[currentPriority];
+    }
+
+    function addLink(category) {
+        const content = linkInput.value.trim();
+        if (!content) {
+            showStatus('Cole um link ou digite uma nota.');
+            linkInput.focus();
+            return;
+        }
+
+        const isUrl = normalizeUrl(content) !== '';
+        const item = sanitizeItem({
+            content,
+            category,
+            isUrl,
+            title: isUrl ? aliasInput.value : '',
+            priority: currentPriority,
+            estimatedTime: timeEstimateInput.value,
+        });
+        item.id = Math.max(Date.now(), ...[...links, ...trashBin].map((link) => link.id + 1));
+        links.push(item);
+
+        linkInput.value = '';
+        aliasInput.value = '';
+        timeEstimateInput.value = '';
+        currentPriority = 'low';
+        updatePriorityButton();
+        saveLinks();
+        renderLinks();
+    }
+
+    function editNote(link, element) {
+        const content = element.innerText.trim();
+        if (!content) {
+            element.textContent = link.content;
+            return;
+        }
+        if (content === link.content) return;
+        link.content = content;
+        link.title = shortTitle(content);
+        saveLinks();
+    }
+
+    function openEditModal(link) {
+        linkToEditId = link.id;
+        newAliasInput.value = link.title;
+        editError.textContent = '';
+        editTitleModal.showModal();
+    }
+
+    function saveNewTitle(event) {
+        event.preventDefault();
+        const title = newAliasInput.value.trim();
+        if (!title) {
+            editError.textContent = 'O título não pode ser vazio.';
+            newAliasInput.focus();
+            return;
+        }
+
+        const link = links.find((item) => item.id === linkToEditId);
+        if (link) {
+            link.title = title;
+            saveLinks();
+            renderLinks();
+        }
+        editTitleModal.close();
+        focusItem(linkToEditId, 'edit-title');
+    }
+
+    function deleteLink(link) {
+        if (link.timerRunning) pauseTimer();
+        links = links.filter((item) => item !== link);
+        trashBin = [...trashBin, link].slice(-TRASH_LIMIT);
+        saveLinks();
+        saveTrash();
+        renderLinks();
+        vaultTitle.focus();
+        showStatus('Item enviado para a lixeira.');
+    }
+
+    const itemActions = {
+        'toggle': (link) => { link.completed = !link.completed; },
+        'start-timer': (link) => startTimer(link),
+        'pause-timer': () => pauseTimer(),
+        'reset-timer': (link) => {
+            if (link.timerRunning) pauseTimer();
+            link.currentTimer = 0;
+            link.timerControlsVisible = false;
+        },
+        'toggle-timer-controls': (link) => { link.timerControlsVisible = !link.timerControlsVisible; },
+    };
+
+    vaultDisplay.addEventListener('click', (event) => {
+        const action = event.target.closest('[data-action]')?.dataset.action;
+        const id = Number(event.target.closest('li')?.dataset.id);
+        const link = links.find((item) => item.id === id);
+        if (!action || !link) return;
+
+        if (action === 'edit-title') return openEditModal(link);
+        if (action === 'confirm-delete') {
+            return askConfirm({
+                title: '⚠️ Confirmação de Exclusão',
+                message: 'Você tem certeza que deseja enviar este item para a lixeira?',
+                confirmLabel: 'Sim, Enviar para Lixeira',
+                action: () => deleteLink(link),
+            });
+        }
+
+        itemActions[action](link);
+        saveLinks();
+        renderLinks();
+        focusItem(id, action, 'pause-timer', 'start-timer', 'toggle-timer-controls', 'toggle');
+    });
+
+    trashModal.addEventListener('click', (event) => {
+        const action = event.target.closest('[data-action]')?.dataset.action;
+        const id = Number(event.target.closest('li')?.dataset.id);
+        const link = trashBin.find((item) => item.id === id);
+        if (!action || !link) return;
+
+        trashBin = trashBin.filter((item) => item !== link);
+        if (action === 'restore') {
+            link.completed = false;
+            link.timerRunning = false;
+            links.push(link);
+            saveLinks();
+            renderLinks();
+        }
+        saveTrash();
+        renderTrash();
+        byId('close-trash-btn').focus();
+    });
+
+
+    // ----- 8. TIMER (calculado pelo relógio, não pela contagem de ticks) -----
+
+    const runningLink = () => links.find((link) => link.timerRunning);
+
+    function currentSeconds(link) {
+        return link.timerRunning && runningSince !== null
+            ? elapsedSeconds(link.currentTimer, runningSince, Date.now())
+            : link.currentTimer;
+    }
+
+    // Soma o trecho em andamento ao total salvo e recomeça a contar daqui.
+    function commitTimer() {
+        const link = runningLink();
+        if (!link || runningSince === null) return;
+        const now = Date.now();
+        link.currentTimer = elapsedSeconds(link.currentTimer, runningSince, now);
+        runningSince = now;
+        lastTimerSave = now;
+    }
+
+    function tick() {
+        const link = runningLink();
+        if (!link) return stopTimer();
+
+        const display = vaultDisplay.querySelector(`[data-timer-id="${link.id}"]`);
+        if (display) display.textContent = formatTime(currentSeconds(link));
+        if (Date.now() - lastTimerSave >= TIMER_SAVE_MS) saveLinks();
+    }
+
+    function stopTimer() {
+        clearInterval(timerInterval);
+        timerInterval = null;
+        runningSince = null;
+    }
+
+    function resumeTimer() {
+        stopTimer();
+        if (!runningLink()) return;
+        runningSince = lastTimerSave = Date.now();
+        timerInterval = setInterval(tick, 1000);
+    }
+
+    function pauseTimer() {
+        commitTimer();
+        const link = runningLink();
+        if (link) link.timerRunning = false;
+        stopTimer();
+    }
+
+    function startTimer(link) {
+        pauseTimer(); // só um timer por vez
+        link.timerRunning = true;
+        link.timerControlsVisible = true;
+        resumeTimer();
+    }
+
+    function saveRunningTimer() {
+        if (runningLink()) saveLinks();
+    }
+
+
+    // ----- 9. EVENTOS E INICIALIZAÇÃO -----
+
+    document.querySelectorAll('.save-btn').forEach((button) => {
+        button.addEventListener('click', () => addLink(button.dataset.category));
+    });
+
+    priorityBtn.addEventListener('click', () => {
+        currentPriority = PRIORITIES[(PRIORITIES.indexOf(currentPriority) + 1) % PRIORITIES.length];
+        updatePriorityButton();
+    });
+
+    byId('search-input').addEventListener('input', (event) => {
+        currentFilter.term = event.target.value.trim();
+        renderLinks();
+    });
+
+    filterButtons.forEach((button) => {
+        button.addEventListener('click', () => {
+            currentFilter.status = button.dataset.filter;
+            filterButtons.forEach((other) => {
+                other.classList.toggle('active', other === button);
+                other.setAttribute('aria-pressed', String(other === button));
+            });
+            renderLinks();
+        });
+    });
+
+    themeToggleBtn.addEventListener('click', toggleTheme);
+    byId('export-btn').addEventListener('click', exportLinks);
+    byId('import-btn').addEventListener('click', () => importFile.click());
+    importFile.addEventListener('change', importLinks);
+    byId('edit-title-form').addEventListener('submit', saveNewTitle);
+    byId('open-trash-btn').addEventListener('click', () => {
+        renderTrash();
+        trashModal.showModal();
+    });
+
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') saveRunningTimer();
+    });
+    window.addEventListener('pagehide', saveRunningTimer);
+
+    applyTheme(localStorage.getItem(LS_THEME_KEY));
+    [links, trashBin] = sanitizeLists(readList(LS_LINKS_KEY), readList(LS_TRASH_KEY));
+    updatePriorityButton();
+    resumeTimer();
+    renderLinks();
 });
